@@ -21,6 +21,11 @@ fn compiled(source: &str) -> String {
     compile(source, &options()).expect("the source compiles").code
 }
 
+fn compiled_with_custom_element_context(source: &str) -> String {
+    let options = CompileOptions { context_to_custom_elements: true, ..options() };
+    compile(source, &options).expect("the source compiles").code
+}
+
 /// Two dynamic children in front of one static node share that node as their
 /// insert marker. The marker has to be the node captured before any insert
 /// runs: re-walking `parent.firstChild` for the second insert finds the first
@@ -57,5 +62,31 @@ fn component_ref_survives_typescript_wrappers() {
     ] {
         let code = compiled(source);
         assert!(code.contains("ref"), "the ref prop is dropped for `{source}`:\n{code}");
+    }
+}
+
+/// Babel assigns `_$owner` to every custom element under
+/// `contextToCustomElements`. One with no dynamic binding used to be folded
+/// into its parent's static markup and got no owner.
+#[test]
+fn static_custom_element_receives_its_owner() {
+    let code = compiled_with_custom_element_context(
+        "const view = <div><my-button variant=\"a\">One</my-button><p><my-icon name=\"x\"></my-icon></p></div>;",
+    );
+    assert_eq!(code.matches("._$owner = ").count(), 2, "{code}");
+}
+
+/// Babel sets a dynamic `value` or `checked` in an effect of its own, on any
+/// tag, so the property is written again whenever its expression re-runs.
+/// Grouped with other bindings it is skipped while the computed value is equal.
+#[test]
+fn value_and_checked_get_their_own_effect_on_any_tag() {
+    for source in [
+        "const view = <my-switch checked={on()} disabled={busy()} />;",
+        "const view = <my-input value={text()} disabled={busy()} />;",
+        "const view = <input checked={on()} disabled={busy()} />;",
+    ] {
+        let code = compiled_with_custom_element_context(source);
+        assert_eq!(code.matches("_$effect(").count(), 2, "`{source}`:\n{code}");
     }
 }

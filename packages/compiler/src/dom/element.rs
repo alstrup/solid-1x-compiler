@@ -403,17 +403,9 @@ impl<'a, 'source> AstDomTransform<'a, 'source> {
         let mut post_dynamics = std::vec::Vec::new();
         let mut regular_dynamics = std::vec::Vec::new();
         for slot in dynamics {
-            let state_key = slot.key.strip_prefix("prop:").unwrap_or(&slot.key);
-            let stateful = matches!(
-                crate::shared::constants::dom_with_state(&slot.tag_name, state_key),
-                Some(crate::shared::constants::DomPropertyState::Stateful)
-            );
-            if (!matches!(
-                slot.tag_name.to_ascii_uppercase().as_str(),
-                "VIDEO" | "AUDIO"
-            ) && stateful)
-                || (slot.tag_name.contains('-') && slot.key == "value")
-            {
+            // Babel 0.40.x: `if (key === "value" || key === "checked")` — on any
+            // tag — sets the property in its own effect after the others.
+            if slot.key == "value" || slot.key == "checked" {
                 post_dynamics.push(slot);
             } else {
                 regular_dynamics.push(slot);
